@@ -410,3 +410,236 @@ describe("UsageAction frame deduplication and gateway reload guard", () => {
 		}
 	});
 });
+
+describe("UsageAction snapshot broadcasting and polling efficiency", () => {
+	it("broadcasts periodic polls and manual #readLive refreshes to all active slots and alerts only the triggering slot on failure", async () => {
+		const t0 = Date.parse("2026-12-15T12:00:00.000Z");
+		mock.timers.enable({ apis: ["setInterval", "Date"], now: t0 });
+		const origFetch = globalThis.fetch;
+
+		let currentQuotas = makeQuotas({ used5h: 30 });
+		let failGateway = false;
+		const requestedUrls: string[] = [];
+		globalThis.fetch = (async (input: string | URL | Request) => {
+			requestedUrls.push(String(input));
+			if (failGateway) return new Response("err", { status: 500 });
+			return new Response(JSON.stringify({ data: currentQuotas }), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			});
+		}) as typeof fetch;
+
+		const usage = new UsageAction();
+		usage.setGateway({ gateway: nextGatewayUrl() });
+		const keySettings: Settings = { account: "anthropic|alice@example.com", window: "5h", interval: 60 };
+		const dialSettings: Settings = { account: "openai|org-1", window: "$balance", interval: 300 };
+		const key = createSpyAction("sync-key", "key", keySettings);
+		const dial = createSpyAction("sync-dial", "dial", dialSettings);
+
+		try {
+			await usage.onWillAppear({ action: key, payload: { settings: keySettings } } as never);
+			await usage.onWillAppear({ action: dial, payload: { settings: dialSettings } } as never);
+			assert.equal(requestedUrls.length, 1, "second slot reuses fresh cache without extra fetch");
+			assert.equal(key.images.length, 1);
+			assert.equal(dial.feedbacks.length, 1);
+
+			// Advance 60s so only the 60s key is due; update OpenAI balance on gateway
+			currentQuotas = makeQuotas({ used5h: 50 });
+			currentQuotas[1] = { ...currentQuotas[1], balance: "$38.00" };
+			for (let i = 0; i < 4; i++) {
+				mock.timers.tick(15_000);
+				await flush();
+			}
+			assert.equal(requestedUrls.length, 2, "periodic poll issues a single fetch");
+			assert.match(decodeURIComponent(key.images.at(-1)!), /50%/, "triggering key renders updated reading");
+			assert.equal(
+				dial.feedbacks.at(-1),
+				renderEntry("dial", { entry: currentQuotas[1], window: undefined, showUsed: false, stale: false }),
+				"sibling 300s dial receives broadcast update immediately",
+			);
+
+			// Trigger manual #readLive via hold on key at +15s; update balance again
+			mock.timers.tick(15_000);
+			await flush();
+			currentQuotas = makeQuotas({ used5h: 65 });
+			currentQuotas[1] = { ...currentQuotas[1], balance: "$31.25" };
+			usage.onKeyDown({ action: key } as never);
+			mock.timers.tick(700);
+			await usage.onKeyUp({ action: key } as never);
+
+			assert.equal(requestedUrls.length, 3, "manual live read issues a single live fetch");
+			assert.ok(!requestedUrls.at(-1)!.includes("kept=1"), "live read omits ?kept=1");
+			assert.match(decodeURIComponent(key.images.at(-1)!), /35%/, "pressed key renders fresh live reading");
+			assert.equal(
+				dial.feedbacks.at(-1),
+				renderEntry("dial", { entry: currentQuotas[1], window: undefined, showUsed: false, stale: false }),
+				"sibling dial updates immediately from live read",
+			);
+			assert.equal(key.alerts, 0);
+			assert.equal(dial.alerts, 0);
+
+			// Live read failure alerts only the triggering slot while broadcasting stale error to all slots
+			failGateway = true;
+			await usage.onDialDown({ action: dial } as never);
+			assert.equal(requestedUrls.length, 4, "failed live read issues a single fetch");
+			assert.equal(dial.alerts, 1, "triggering dial shows alert on live read failure");
+			assert.equal(key.alerts, 0, "sibling key does not show alert");
+			assert.match(decodeURIComponent(dial.feedbacks.at(-1)!), /opacity="\.5"/, "triggering dial renders stale");
+			assert.match(decodeURIComponent(key.images.at(-1)!), /opacity="\.5"/, "sibling key receives error and renders stale");
+		} finally {
+			usage.onWillDisappear({ action: key } as never);
+			usage.onWillDisappear({ action: dial } as never);
+			globalThis.fetch = origFetch;
+			mock.timers.reset();
+		}
+	});
+
+	it("polls strictly every 30s for a mixed deck of one 30s slot and four 300s slots", async () => {
+		const t0 = Date.parse("2026-12-15T12:00:00.000Z");
+		mock.timers.enable({ apis: ["setInterval", "Date"], now: t0 });
+		const origFetch = globalThis.fetch;
+
+		const fetchTimestamps: number[] = [];
+		const quotas = makeQuotas();
+		globalThis.fetch = (async () => {
+			fetchTimestamps.push(Date.now() - t0);
+			return new Response(JSON.stringify({ data: quotas }), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			});
+		}) as typeof fetch;
+
+		const usage = new UsageAction();
+		usage.setGateway({ gateway: nextGatewayUrl() });
+		const actions: SpyAction[] = [];
+
+		try {
+			// Appear one 30s slot and four 300s slots staggered 15s apart
+			const fastSettings: Settings = { account: "anthropic|alice@example.com", window: "5h", interval: 30 };
+			const fast = createSpyAction("mixed-fast", "key", fastSettings);
+			actions.push(fast);
+			await usage.onWillAppear({ action: fast, payload: { settings: fastSettings } } as never);
+
+			for (let i = 0; i < 4; i++) {
+				mock.timers.tick(15_000);
+				await flush();
+				const slowSettings: Settings = { account: "openai|org-1", window: "$balance", interval: 300 };
+				const slow = createSpyAction(`mixed-slow-${i}`, "key", slowSettings);
+				actions.push(slow);
+				await usage.onWillAppear({ action: slow, payload: { settings: slowSettings } } as never);
+			}
+
+			// Measure steady-state over 20 ticks (5 minutes = 300s)
+			fetchTimestamps.length = 0;
+			const startOffset = Date.now() - t0;
+			for (let tick = 0; tick < 20; tick++) {
+				mock.timers.tick(15_000);
+				await flush();
+			}
+
+			assert.equal(fetchTimestamps.length, 10, "mixed 30s + 4x300s deck fetches exactly 10 times in 5 minutes (every 30s)");
+			for (let i = 1; i < fetchTimestamps.length; i++) {
+				assert.equal(fetchTimestamps[i] - fetchTimestamps[i - 1], 30_000, "fetches occur strictly 30s apart, never on staggered 15s ticks");
+			}
+			assert.equal(fetchTimestamps[0] - startOffset, 30_000, "first steady-state fetch aligns to 30s interval");
+		} finally {
+			for (const a of actions) usage.onWillDisappear({ action: a } as never);
+			globalThis.fetch = origFetch;
+			mock.timers.reset();
+		}
+	});
+
+	it("refreshes all active slots with a single fetch when setGateway switches gateways", async () => {
+		const t0 = Date.parse("2026-12-15T12:00:00.000Z");
+		mock.timers.enable({ apis: ["setInterval", "Date"], now: t0 });
+		const origFetch = globalThis.fetch;
+
+		const gw1 = nextGatewayUrl();
+		const gw2 = nextGatewayUrl();
+		const requests: string[] = [];
+		globalThis.fetch = (async (input: string | URL | Request) => {
+			const url = String(input);
+			requests.push(url);
+			const quotas = url.startsWith(gw2) ? makeQuotas({ used5h: 80 }) : makeQuotas({ used5h: 20 });
+			return new Response(JSON.stringify({ data: quotas }), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			});
+		}) as typeof fetch;
+
+		const usage = new UsageAction();
+		usage.setGateway({ gateway: gw1 });
+		const settings: Settings = { account: "anthropic|alice@example.com", window: "5h", interval: 60 };
+		const key1 = createSpyAction("gw-switch-1", "key", settings);
+		const key2 = createSpyAction("gw-switch-2", "key", settings);
+
+		try {
+			await usage.onWillAppear({ action: key1, payload: { settings } } as never);
+			await usage.onWillAppear({ action: key2, payload: { settings } } as never);
+			assert.equal(requests.length, 1);
+
+			usage.setGateway({ gateway: gw2 });
+			await flush();
+
+			assert.equal(requests.length, 2, "switching gateway issues a single fetch for all active slots");
+			assert.ok(requests[1].startsWith(gw2), "fetch targets the new gateway");
+			assert.match(decodeURIComponent(key1.images.at(-1)!), /20%/, "first slot updates from new gateway");
+			assert.match(decodeURIComponent(key2.images.at(-1)!), /20%/, "second slot updates from new gateway");
+		} finally {
+			usage.onWillDisappear({ action: key1 } as never);
+			usage.onWillDisappear({ action: key2 } as never);
+			globalThis.fetch = origFetch;
+			mock.timers.reset();
+		}
+	});
+
+	it("reduces 5-minute (20-tick) staggered HTTP fetches to 5 for 60s slots and 1 for 300s slots", async () => {
+		const runStaggeredBenchmark = async (slotCount: number, intervalSec: number) => {
+			const t0 = Date.parse("2026-12-15T12:00:00.000Z");
+			mock.timers.enable({ apis: ["setInterval", "Date"], now: t0 });
+			const origFetch = globalThis.fetch;
+
+			let fetchCount = 0;
+			const quotas = makeQuotas();
+			globalThis.fetch = (async () => {
+				fetchCount++;
+				return new Response(JSON.stringify({ data: quotas }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				});
+			}) as typeof fetch;
+
+			const usage = new UsageAction();
+			usage.setGateway({ gateway: nextGatewayUrl() });
+			const actions: SpyAction[] = [];
+
+			try {
+				for (let i = 0; i < slotCount; i++) {
+					if (i > 0) {
+						mock.timers.tick(15_000);
+						await flush();
+					}
+					const settings: Settings = { account: "anthropic|alice@example.com", window: "5h", interval: intervalSec };
+					const act = createSpyAction(`stagger-${slotCount}-${intervalSec}-${i}`, i % 2 === 0 ? "key" : "dial", settings);
+					actions.push(act);
+					await usage.onWillAppear({ action: act, payload: { settings } } as never);
+				}
+
+				fetchCount = 0;
+				for (let tick = 0; tick < 20; tick++) {
+					mock.timers.tick(15_000);
+					await flush();
+				}
+				return fetchCount;
+			} finally {
+				for (const act of actions) usage.onWillDisappear({ action: act } as never);
+				globalThis.fetch = origFetch;
+				mock.timers.reset();
+			}
+		};
+
+		assert.equal(await runStaggeredBenchmark(4, 60), 5, "4 staggered slots at 60s fetch 5 times in 20 ticks");
+		assert.equal(await runStaggeredBenchmark(15, 60), 5, "15 staggered slots at 60s fetch 5 times in 20 ticks");
+		assert.equal(await runStaggeredBenchmark(15, 300), 1, "15 staggered slots at 300s fetch 1 time in 20 ticks");
+	});
+});

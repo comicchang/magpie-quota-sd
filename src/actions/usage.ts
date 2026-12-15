@@ -34,6 +34,7 @@ type Slot = {
 
 const HOLD_MS = 600;
 const TICK_MS = 15_000;
+const CACHE_JITTER_MS = 1_000;
 
 const intervalMs = (s: Settings) => Math.max(15, Number(s.interval) || 60) * 1000;
 
@@ -41,13 +42,16 @@ const intervalMs = (s: Settings) => Math.max(15, Number(s.interval) || 60) * 100
 export class UsageAction extends SingletonAction<Settings> {
 	#slots = new Map<string, Slot>();
 	#gateway: Gateway = { url: DEFAULT_GATEWAY };
+	#lastError?: string;
 	#timer?: NodeJS.Timeout;
 
 	setGateway(g: GlobalSettings) {
 		const next: Gateway = { url: g.gateway?.trim() || DEFAULT_GATEWAY, key: g.key?.trim() || undefined };
 		if (next.url === this.#gateway.url && next.key === this.#gateway.key) return;
 		this.#gateway = next;
-		for (const id of this.#slots.keys()) void this.#refresh(id);
+		this.#lastError = undefined;
+		const first = this.#slots.keys().next().value;
+		if (first !== undefined) void this.#refresh(first);
 	}
 
 	override async onWillAppear(ev: WillAppearEvent<Settings>) {
@@ -136,21 +140,43 @@ export class UsageAction extends SingletonAction<Settings> {
 
 	#tick() {
 		const now = Date.now();
+		let dueId: string | undefined;
+		let dueInterval = Infinity;
 		for (const [id, slot] of this.#slots) {
-			if (now - slot.fetchedAt >= intervalMs(slot.settings)) void this.#refresh(id);
-			else void this.#draw(slot);
+			const ms = intervalMs(slot.settings);
+			if (now - slot.fetchedAt >= ms && ms < dueInterval) {
+				dueId = id;
+				dueInterval = ms;
+			}
 		}
+		if (dueId !== undefined) {
+			void this.#refresh(dueId);
+			return;
+		}
+		for (const slot of this.#slots.values()) void this.#draw(slot);
+	}
+
+	async #applySnapshot(r: Awaited<ReturnType<typeof readQuotas>>) {
+		if (r.error && r.error !== this.#lastError) streamDeck.logger.warn(`Reading ${this.#gateway.url} failed: ${r.error}`);
+		this.#lastError = r.error;
+		const fetchedAt = r.at || Date.now();
+		const active = [...this.#slots.values()];
+		for (const slot of active) {
+			slot.data = r.data;
+			slot.error = r.error;
+			slot.fetchedAt = fetchedAt;
+		}
+		await Promise.all(active.map((slot) => this.#draw(slot)));
 	}
 
 	async #refresh(id: string, live = false) {
 		const slot = this.#slots.get(id);
 		if (!slot) return;
-		const r = await readQuotas(this.#gateway, { live, maxAgeMs: 10_000 });
-		if (r.error && r.error !== slot.error) streamDeck.logger.warn(`Reading ${this.#gateway.url} failed: ${r.error}`);
-		slot.data = r.data;
-		slot.error = r.error;
-		slot.fetchedAt = Date.now();
-		await this.#draw(slot);
+		const gw = this.#gateway;
+		const maxAgeMs = Math.max(0, intervalMs(slot.settings) - CACHE_JITTER_MS);
+		const r = await readQuotas(gw, { live, maxAgeMs });
+		if (gw !== this.#gateway) return;
+		await this.#applySnapshot(r);
 	}
 
 	async #step(slot: Slot, by: number) {
