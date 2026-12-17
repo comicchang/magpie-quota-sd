@@ -31,32 +31,55 @@ export type QuotaEntry = {
 	resets?: { count?: number };
 };
 
+export type HistoryPoint = { at: string; left?: number; used?: number };
+export type HistoryLine = { name: string; points?: HistoryPoint[] };
+export type HistoryEntry = { provider: string; user?: string; lines?: HistoryLine[] };
+
+export type UsageBucket = { label?: string; time?: string; calls?: number; cost?: number };
+
+export type Telemetry = {
+	/** Usage curve series (normalized or raw positive numbers, oldest -> newest). */
+	curve: number[];
+	/** Label for curve mode ("USE%" or "SPEND"). */
+	curveKind: "percent" | "spend";
+	/** Concise estimated remaining time / reset countdown string. */
+	etaText?: string;
+	/** Parsed hours remaining if known (for alert coloring). */
+	etaHours?: number;
+};
+
 export type Gateway = { url: string; key?: string };
 
 export const DEFAULT_GATEWAY = "http://127.0.0.1:3425";
 
-type Cached = { at: number; data?: QuotaEntry[]; error?: string; pending?: Promise<Cached> };
-const cache = new Map<string, Cached>();
+type Cached<T> = { at: number; data?: T; error?: string; pending?: Promise<Cached<T>> };
+const quotaCache = new Map<string, Cached<QuotaEntry[]>>();
+const historyCache = new Map<string, Cached<HistoryEntry[]>>();
+const usageCache = new Map<string, Cached<UsageBucket[]>>();
 
 const baseOf = (url: string) => (url.trim() || DEFAULT_GATEWAY).replace(/\/+$/, "").replace(/\/v1$/, "");
+
+function authHeaders(gw: Gateway): Record<string, string> {
+	const headers: Record<string, string> = { accept: "application/json" };
+	if (gw.key) headers.authorization = `Bearer ${gw.key}`;
+	return headers;
+}
 
 /**
  * Reads GET /v1/magpie/quotas. With `live` false it asks for the kept readings (`?kept=1`), which never
  * reaches the vendors; readings younger than `maxAgeMs` are shared between keys on the same gateway.
  */
-export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {}): Promise<Cached> {
+export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {}): Promise<Cached<QuotaEntry[]>> {
 	const base = baseOf(gw.url);
 	const id = `${base}\n${gw.key ?? ""}`;
-	const hit = cache.get(id);
+	const hit = quotaCache.get(id);
 	if (hit?.pending) return hit.pending;
 	if (!live && hit && Date.now() - hit.at < maxAgeMs) return hit;
 
-	const pending = (async (): Promise<Cached> => {
+	const pending = (async (): Promise<Cached<QuotaEntry[]>> => {
 		try {
-			const headers: Record<string, string> = { accept: "application/json" };
-			if (gw.key) headers.authorization = `Bearer ${gw.key}`;
 			const res = await fetch(`${base}/v1/magpie/quotas${live ? "" : "?kept=1"}`, {
-				headers,
+				headers: authHeaders(gw),
 				signal: AbortSignal.timeout(live ? 20_000 : 5_000),
 			});
 			if (!res.ok) return { at: Date.now(), data: hit?.data, error: `HTTP ${res.status}` };
@@ -68,10 +91,184 @@ export async function readQuotas(gw: Gateway, { live = false, maxAgeMs = 0 } = {
 			return { at: Date.now(), data: hit?.data, error: why === "ECONNREFUSED" ? "magpie off" : why };
 		}
 	})();
-	cache.set(id, { ...(hit ?? { at: 0 }), pending });
+	quotaCache.set(id, { ...(hit ?? { at: 0 }), pending });
 	const done = await pending;
-	cache.set(id, done);
+	quotaCache.set(id, done);
 	return done;
+}
+
+/** Reads GET /v1/magpie/quotas/history?days=7 for quota usage sparkline curves. */
+export async function readHistory(gw: Gateway, maxAgeMs = 60_000): Promise<Cached<HistoryEntry[]>> {
+	const base = baseOf(gw.url);
+	const id = `${base}\n${gw.key ?? ""}`;
+	const hit = historyCache.get(id);
+	if (hit?.pending) return hit.pending;
+	if (hit && Date.now() - hit.at < maxAgeMs) return hit;
+
+	const pending = (async (): Promise<Cached<HistoryEntry[]>> => {
+		try {
+			const res = await fetch(`${base}/v1/magpie/quotas/history?days=7`, {
+				headers: authHeaders(gw),
+				signal: AbortSignal.timeout(5_000),
+			});
+			if (!res.ok) return { at: Date.now(), data: hit?.data, error: `HTTP ${res.status}` };
+			const body = (await res.json()) as { data?: HistoryEntry[] };
+			return { at: Date.now(), data: body.data ?? [] };
+		} catch {
+			return { at: Date.now(), data: hit?.data };
+		}
+	})();
+	historyCache.set(id, { ...(hit ?? { at: 0 }), pending });
+	const done = await pending;
+	historyCache.set(id, done);
+	return done;
+}
+
+/** Reads GET /v1/magpie/usage?period=today for hourly spend sparkline fallback (e.g. a6api). */
+export async function readTodayUsage(gw: Gateway, maxAgeMs = 60_000): Promise<Cached<UsageBucket[]>> {
+	const base = baseOf(gw.url);
+	const id = `${base}\n${gw.key ?? ""}`;
+	const hit = usageCache.get(id);
+	if (hit?.pending) return hit.pending;
+	if (hit && Date.now() - hit.at < maxAgeMs) return hit;
+
+	const pending = (async (): Promise<Cached<UsageBucket[]>> => {
+		try {
+			const res = await fetch(`${base}/v1/magpie/usage?period=today`, {
+				headers: authHeaders(gw),
+				signal: AbortSignal.timeout(5_000),
+			});
+			if (!res.ok) return { at: Date.now(), data: hit?.data, error: `HTTP ${res.status}` };
+			const body = (await res.json()) as { series?: UsageBucket[] };
+			return { at: Date.now(), data: body.series ?? [] };
+		} catch {
+			return { at: Date.now(), data: hit?.data };
+		}
+	})();
+	usageCache.set(id, { ...(hit ?? { at: 0 }), pending });
+	const done = await pending;
+	usageCache.set(id, done);
+	return done;
+}
+
+function downsample(values: number[], target = 20): number[] {
+	if (values.length <= target) return values;
+	const out: number[] = [];
+	const step = (values.length - 1) / (target - 1);
+	for (let i = 0; i < target; i++) {
+		const lo = Math.floor(i * step);
+		const hi = Math.min(values.length - 1, Math.ceil((i + 1) * step));
+		let sum = 0;
+		let n = 0;
+		for (let j = lo; j <= hi; j++) {
+			sum += values[j];
+			n++;
+		}
+		out.push(n > 0 ? sum / n : values[lo]);
+	}
+	return out;
+}
+
+function formatDurationHours(hours: number): string {
+	if (!Number.isFinite(hours) || hours < 0) return "--";
+	if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
+	if (hours < 48) return `${hours.toFixed(1).replace(/\.0$/, "")}h`;
+	const d = Math.floor(hours / 24);
+	const h = Math.round(hours % 24);
+	return h > 0 ? `${d}d${h}h` : `${d}d`;
+}
+
+/** Builds usage curve & estimated remaining time telemetry for an entry + selected window. */
+export function buildTelemetry(
+	entry: QuotaEntry,
+	w: QuotaWindow | undefined,
+	history?: HistoryEntry[],
+	todayUsage?: UsageBucket[],
+): Telemetry {
+	// 1. Parse explicit burn rate / ETA from entry windows (e.g. a6api "速率/耗尽": "$0.21/h · 约 12.4h")
+	let etaText: string | undefined;
+	let etaHours: number | undefined;
+	const rateWin = (entry.windows ?? []).find((x) => /速率|耗尽|burn|eta/i.test(x.name) && x.display);
+	if (rateWin?.display) {
+		const hMatch = rateWin.display.match(/(?:约|~)\s*([0-9]+(?:\.[0-9]+)?)\s*([hmd天时分])/i);
+		const rateMatch = rateWin.display.match(/([$¥€][0-9]+(?:\.[0-9]+)?\/h)/i);
+		if (hMatch) {
+			const val = parseFloat(hMatch[1]);
+			const unit = hMatch[2].toLowerCase();
+			etaHours = unit === "d" || unit === "天" ? val * 24 : unit === "m" || unit === "分" ? val / 60 : val;
+			const dur = formatDurationHours(etaHours);
+			etaText = rateMatch ? `~${dur} · ${rateMatch[1]}` : `ETA ~${dur}`;
+		} else {
+			etaText = rateWin.display;
+		}
+	}
+
+	// 2. Try quota history points for subscription / plan windows (e.g. opencode-go, antigravity)
+	let curve: number[] = [];
+	let curveKind: "percent" | "spend" = "percent";
+
+	if (history && history.length > 0) {
+		const hEntry = history.find((h) => h.provider === entry.provider && (h.user ?? "") === (entry.user ?? "")) ??
+			history.find((h) => h.provider === entry.provider);
+		if (hEntry?.lines?.length) {
+			const wanted = w?.name;
+			const line = (wanted ? hEntry.lines.find((l) => l.name === wanted) : undefined) ?? hEntry.lines[0];
+			const pts = (line?.points ?? []).filter((p) => typeof p.left === "number" || typeof p.used === "number");
+			if (pts.length >= 2) {
+				// Plot usage % (100 - left) so higher curve = higher usage
+				const usedSeries = pts.map((p) => (typeof p.used === "number" ? p.used : Math.max(0, 100 - (p.left ?? 100))));
+				curve = downsample(usedSeries, 22);
+				curveKind = "percent";
+
+				// Estimate depletion ETA if actively burning over recent 24h
+				if (!etaText && w && w.used !== undefined) {
+					const rem = Math.max(0, Math.min(100, w.remaining ?? 100 - w.used));
+					const last = pts[pts.length - 1];
+					const lastTs = Date.parse(last.at);
+					const cutoff = lastTs - 24 * 3600_000;
+					const recent = pts.filter((p) => Date.parse(p.at) >= cutoff);
+					if (recent.length >= 2) {
+						const first = recent[0];
+						const dtH = (lastTs - Date.parse(first.at)) / 3600_000;
+						const firstLeft = first.left ?? 100 - (first.used ?? 0);
+						const lastLeft = last.left ?? 100 - (last.used ?? 0);
+						const drop = firstLeft - lastLeft;
+						if (dtH >= 0.5 && drop >= 1) {
+							const ratePerH = drop / dtH;
+							const projH = rem / ratePerH;
+							const resetH = w.resetsAt ? (Date.parse(w.resetsAt) - Date.now()) / 3600_000 : Infinity;
+							if (projH < resetH && projH < 24 * 30) {
+								etaHours = projH;
+								etaText = `ETA ~${formatDurationHours(projH)}`;
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// 3. Fallback curve from today's hourly spend (for balance/relay accounts like a6api)
+	if (curve.length < 2 && todayUsage && todayUsage.length >= 2) {
+		const nowHour = new Date().getHours();
+		const slice = todayUsage.slice(0, Math.max(2, Math.min(todayUsage.length, nowHour + 1)));
+		const vals = slice.map((b) => (typeof b.cost === "number" && b.cost > 0 ? b.cost : b.calls ?? 0));
+		if (vals.some((v) => v > 0)) {
+			curve = vals;
+			curveKind = "spend";
+		}
+	}
+
+	// 4. Fallback ETA from resetsAt countdown
+	if (!etaText && w?.resetsAt) {
+		const ms = Date.parse(w.resetsAt) - Date.now();
+		if (Number.isFinite(ms) && ms > 0) {
+			const h = ms / 3600_000;
+			etaText = `RST ${formatDurationHours(h)}`;
+		}
+	}
+
+	return { curve, curveKind, etaText, etaHours };
 }
 
 export const accountId = (e: QuotaEntry) => `${e.provider}|${e.user ?? ""}`;
@@ -79,10 +276,8 @@ export const accountId = (e: QuotaEntry) => `${e.provider}|${e.user ?? ""}`;
 export const accountLabel = (e: QuotaEntry) =>
 	[e.name, e.user, e.plan && `(${e.plan})`].filter(Boolean).join(" · ").replace(" · (", " (");
 
-/** A window that says something routing could read: a share used, or a wallet's figure. */
 export const hasReading = (w: QuotaWindow) => !w.text && (w.used !== undefined || w.balance !== undefined || !!w.unlimited);
 
-/** The windows worth cycling through, the one the account stops at soonest first. */
 export function rankedWindows(e: QuotaEntry): QuotaWindow[] {
 	const ws = (e.windows ?? []).filter((w) => hasReading(w) || w.display);
 	const score = (w: QuotaWindow) =>
@@ -90,13 +285,8 @@ export function rankedWindows(e: QuotaEntry): QuotaWindow[] {
 	return ws.sort((a, b) => score(a) - score(b));
 }
 
-/** The `window` setting that picks the account's balance. */
 export const BALANCE = "$balance";
 
-/**
- * What a tap cycles through: the ranked windows plus the account's balance (`undefined`), the balance
- * first for a key's balance or for an account whose windows routing never reads.
- */
 export function views(e: QuotaEntry): (QuotaWindow | undefined)[] {
 	const ws: (QuotaWindow | undefined)[] = rankedWindows(e);
 	if (!e.balance) return ws.length ? ws : [undefined];
@@ -106,13 +296,11 @@ export function views(e: QuotaEntry): (QuotaWindow | undefined)[] {
 
 export const viewName = (w?: QuotaWindow) => w?.name ?? BALANCE;
 
-/** `window` settings that pick a window by its length, whatever a vendor names it. */
 const SPANS: Record<string, { secs: number; name: RegExp }> = {
 	"5h": { secs: 5 * 3600, name: /(^|\D)5\s*(h\b|hours?|小时)/i },
 	"7d": { secs: 7 * 86400, name: /(^|\D)7\s*(d\b|days?|天)|week|周/i },
 };
 
-/** Where the `window` setting points in `list`, or 0 (the tightest) when the account hasn't it. */
 export function viewIndex(list: (QuotaWindow | undefined)[], setting = "") {
 	if (!setting) return 0;
 	const span = SPANS[setting];

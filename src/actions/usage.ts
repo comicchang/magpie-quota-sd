@@ -14,10 +14,27 @@ import streamDeck, {
 	type WillDisappearEvent,
 } from "@elgato/streamdeck";
 import type { JsonValue } from "@elgato/utils";
-import { accountId, accountLabel, BALANCE, DEFAULT_GATEWAY, type Gateway, hasReading, type QuotaEntry, readQuotas, viewIndex, viewName, views } from "../quota";
-import { renderEntry, renderLoading, renderMessage, type Surface } from "../render";
+import {
+	accountId,
+	accountLabel,
+	BALANCE,
+	buildTelemetry,
+	DEFAULT_GATEWAY,
+	type Gateway,
+	hasReading,
+	type HistoryEntry,
+	type QuotaEntry,
+	readHistory,
+	readQuotas,
+	readTodayUsage,
+	type UsageBucket,
+	viewIndex,
+	viewName,
+	views,
+} from "../quota";
+import { renderEntry, renderLoading, renderMessage, renderStandby, type Surface } from "../render";
 
-type Settings = { account?: string; window?: string; show?: "remaining" | "used"; interval?: string | number };
+type Settings = { account?: string; window?: string; show?: "remaining" | "used"; interval?: string | number; reserved?: boolean; label?: string };
 export type GlobalSettings = { gateway?: string; key?: string };
 
 type Slot = {
@@ -28,6 +45,8 @@ type Slot = {
 	fetchedAt: number;
 	pressedAt?: number;
 	data?: QuotaEntry[];
+	history?: HistoryEntry[];
+	todayUsage?: UsageBucket[];
 	error?: string;
 	lastImage?: string;
 };
@@ -156,13 +175,19 @@ export class UsageAction extends SingletonAction<Settings> {
 		for (const slot of this.#slots.values()) void this.#draw(slot);
 	}
 
-	async #applySnapshot(r: Awaited<ReturnType<typeof readQuotas>>) {
+	async #applySnapshot(
+		r: Awaited<ReturnType<typeof readQuotas>>,
+		h?: HistoryEntry[],
+		u?: UsageBucket[],
+	) {
 		if (r.error && r.error !== this.#lastError) streamDeck.logger.warn(`Reading ${this.#gateway.url} failed: ${r.error}`);
 		this.#lastError = r.error;
 		const fetchedAt = r.at || Date.now();
 		const active = [...this.#slots.values()];
 		for (const slot of active) {
 			slot.data = r.data;
+			if (h !== undefined) slot.history = h;
+			if (u !== undefined) slot.todayUsage = u;
 			slot.error = r.error;
 			slot.fetchedAt = fetchedAt;
 		}
@@ -174,9 +199,13 @@ export class UsageAction extends SingletonAction<Settings> {
 		if (!slot) return;
 		const gw = this.#gateway;
 		const maxAgeMs = Math.max(0, intervalMs(slot.settings) - CACHE_JITTER_MS);
-		const r = await readQuotas(gw, { live, maxAgeMs });
+		const [r, h, u] = await Promise.all([
+			readQuotas(gw, { live, maxAgeMs }),
+			readHistory(gw, Math.max(60_000, maxAgeMs)),
+			readTodayUsage(gw, Math.max(60_000, maxAgeMs)),
+		]);
 		if (gw !== this.#gateway) return;
-		await this.#applySnapshot(r);
+		await this.#applySnapshot(r, h.data, u.data);
 	}
 
 	async #step(slot: Slot, by: number) {
@@ -197,7 +226,16 @@ export class UsageAction extends SingletonAction<Settings> {
 
 	#pick(slot: Slot): QuotaEntry | undefined {
 		const all = slot.data ?? [];
-		if (slot.settings.account) return all.find((e) => accountId(e) === slot.settings.account);
+		if (slot.settings.account) {
+			const exact = all.find((e) => accountId(e) === slot.settings.account);
+			if (exact) return exact;
+			// Match by provider prefix if account is e.g. "antigravity|" or "a6api|"
+			if (slot.settings.account.endsWith("|")) {
+				const prov = slot.settings.account.slice(0, -1);
+				return all.find((e) => e.provider === prov && !e.error) ?? all.find((e) => e.provider === prov);
+			}
+			return undefined;
+		}
 		return all.find((e) => !e.error && (e.windows ?? []).some(hasReading)) ?? all.find((e) => !e.error) ?? all[0];
 	}
 
@@ -220,13 +258,20 @@ export class UsageAction extends SingletonAction<Settings> {
 			return this.#show(slot, renderMessage(surface, "magpie", slot.error === "magpie off" ? "Not running" : slot.error));
 		}
 		const entry = this.#pick(slot);
-		if (!entry) return this.#show(slot, renderMessage(surface, "magpie", slot.settings.account ? "Account not found" : "No accounts"));
+		if (!entry) {
+			if (slot.settings.reserved || slot.settings.account?.toLowerCase().startsWith("antigravity")) {
+				return this.#show(slot, renderStandby(surface, slot.settings.label || "AGY"));
+			}
+			return this.#show(slot, renderMessage(surface, "magpie", slot.settings.account ? "Account not found" : "No accounts"));
+		}
 
 		const list = views(entry);
 		const index = (((viewIndex(list, slot.settings.window) + slot.cycle) % list.length) + list.length) % list.length;
+		const win = list[index];
+		const telemetry = buildTelemetry(entry, win, slot.history, slot.todayUsage);
 		await this.#show(
 			slot,
-			renderEntry(surface, { entry, window: list[index], showUsed: slot.settings.show === "used", stale: !!slot.error || !!entry.readError }),
+			renderEntry(surface, { entry, window: win, showUsed: slot.settings.show === "used", stale: !!slot.error || !!entry.readError, telemetry }),
 		);
 	}
 }
