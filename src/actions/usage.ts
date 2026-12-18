@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import streamDeck, {
 	action,
 	type DialAction,
@@ -108,7 +110,22 @@ export class UsageAction extends SingletonAction<Settings> {
 		const slot = this.#slots.get(ev.action.id);
 		if (!slot) return;
 		if (Date.now() - (slot.pressedAt ?? Date.now()) >= HOLD_MS) await this.#readLive(slot);
-		else await this.#step(slot, 1);
+		else this.#openMagpieGui();
+	}
+
+	#openMagpieGui() {
+		if (process.platform === "darwin") {
+			const appPath = "/Applications/magpie.app";
+			if (existsSync(appPath)) {
+				execFile("open", ["-a", appPath], (err) => {
+					if (err) streamDeck.logger.warn(`open magpie.app failed: ${err.message}`);
+				});
+				return;
+			}
+			execFile("open", [this.#gateway.url || DEFAULT_GATEWAY], () => {});
+			return;
+		}
+		void streamDeck.system.openUrl(this.#gateway.url || DEFAULT_GATEWAY);
 	}
 
 	override async onDialRotate(ev: DialRotateEvent<Settings>) {
