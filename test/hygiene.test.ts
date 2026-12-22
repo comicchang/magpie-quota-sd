@@ -19,8 +19,19 @@ function findRepoRoot(): string {
 
 const REPO_ROOT = findRepoRoot();
 
-const SCAN_DIRS = ["src", "scripts", "test", "docs"];
+const SCAN_DIRS = ["src", "scripts", "test", "docs", ".github"];
+const ROOT_GOVERNANCE_FILES = [
+	"AGENTS.md",
+	"CHANGELOG.md",
+	"CODE_OF_CONDUCT.md",
+	"CONTRIBUTING.md",
+	"ROADMAP.md",
+	"SECURITY.md",
+	"NOTICE",
+	"Makefile",
+];
 const SCAN_EXTS = new Set([".ts", ".mts", ".js", ".mjs", ".cjs", ".sh", ".md", ".svg", ".yml", ".yaml", ".json", ".html"]);
+const SPECIAL_TEXT_FILENAMES = new Set(["CODEOWNERS", "NOTICE", "Makefile"]);
 
 const PERSONAL_TOKEN_A = ["oo", "xx"].join("");
 const PERSONAL_TOKEN_B = ["mian", "yin"].join("");
@@ -69,7 +80,7 @@ function collectFiles(dirPath: string, out: string[]): void {
 		if (entry.isDirectory()) {
 			if (entry.name === "node_modules" || entry.name === ".git") continue;
 			collectFiles(full, out);
-		} else if (entry.isFile() && SCAN_EXTS.has(path.extname(entry.name))) {
+		} else if (entry.isFile() && (SCAN_EXTS.has(path.extname(entry.name)) || SPECIAL_TEXT_FILENAMES.has(entry.name))) {
 			out.push(full);
 		}
 	}
@@ -77,18 +88,21 @@ function collectFiles(dirPath: string, out: string[]): void {
 
 describe("Repository hygiene and sanitization guardrails", () => {
 	it("contains zero personal paths, private LAN IPs, or personal identifiers", () => {
-		const files: string[] = [];
+		const fileSet = new Set<string>();
+		const collected: string[] = [];
 		for (const rel of SCAN_DIRS) {
-			collectFiles(path.join(REPO_ROOT, rel), files);
+			collectFiles(path.join(REPO_ROOT, rel), collected);
 		}
+		for (const file of collected) fileSet.add(file);
 		for (const entry of fs.readdirSync(REPO_ROOT, { withFileTypes: true })) {
-			if (entry.isFile() && /^README.*\.md$/i.test(entry.name)) {
-				files.push(path.join(REPO_ROOT, entry.name));
+			if (entry.isFile() && (/^README.*\.md$/i.test(entry.name) || ROOT_GOVERNANCE_FILES.includes(entry.name))) {
+				fileSet.add(path.join(REPO_ROOT, entry.name));
 			}
 		}
+		const files = Array.from(fileSet).sort();
 
 		const violations: string[] = [];
-		for (const file of files.sort()) {
+		for (const file of files) {
 			const rel = path.relative(REPO_ROOT, file);
 			const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
 			for (let i = 0; i < lines.length; i++) {
