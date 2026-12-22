@@ -169,6 +169,16 @@ function downsample(values: number[], target = 20): number[] {
 	return out;
 }
 
+function formatCountdownMs(ms: number): string {
+	if (!Number.isFinite(ms) || ms <= 0) return "0m";
+	const mins = Math.max(1, Math.round(ms / 60_000));
+	if (mins < 60) return `${mins}m`;
+	if (mins < 24 * 60) return `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, "0")}m`;
+	const d = Math.floor(mins / (24 * 60));
+	const h = Math.floor((mins % (24 * 60)) / 60);
+	return h > 0 ? `${d}d${h}h` : `${d}d`;
+}
+
 function formatDurationHours(hours: number): string {
 	if (!Number.isFinite(hours) || hours < 0) return "--";
 	if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
@@ -259,12 +269,11 @@ export function buildTelemetry(
 		}
 	}
 
-	// 4. Fallback ETA from resetsAt countdown
+	// 4. Fallback ETA from resetsAt countdown (pure countdown only, never a wall-clock timestamp)
 	if (!etaText && w?.resetsAt) {
 		const ms = Date.parse(w.resetsAt) - Date.now();
 		if (Number.isFinite(ms) && ms > 0) {
-			const h = ms / 3600_000;
-			etaText = `RST ${formatDurationHours(h)}`;
+			etaText = `RST ${formatCountdownMs(ms)}`;
 		}
 	}
 

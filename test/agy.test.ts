@@ -64,7 +64,7 @@ describe("AGY Gemini-only gated quota collector", () => {
 		assert.equal(ranked[0]?.name, "7d");
 		assert.equal(ranked[1]?.name, "5h");
 
-		// Render SVG displays both 7D primary KPI and 5H peer readout without any Claude/GPT text
+		// Render SVG displays both 7D primary KPI and 5H peer readout, pure countdown only (no timestamps / Claude / GPT)
 		const telemetry = buildTelemetry(entry, ranked[0]);
 		const svg = Buffer.from(
 			renderEntry("key", { entry, window: ranked[0], showUsed: false, stale: false, telemetry }).replace(
@@ -77,7 +77,8 @@ describe("AGY Gemini-only gated quota collector", () => {
 		assert.match(svg, />7D</);
 		assert.match(svg, />14%</);
 		assert.match(svg, />5H 62%</);
-		assert.doesNotMatch(svg, /claude|gpt/i);
+		assert.match(svg, />RST (?:\d+d\d+h|\d+h\d{2}m|\d+m)</);
+		assert.doesNotMatch(svg, /2026-|T\d{2}:\d{2}|claude|gpt/i);
 	});
 
 	it("identifies live Herdr Antigravity terminals accurately", () => {
