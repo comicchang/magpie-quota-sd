@@ -269,7 +269,16 @@ export function renderEntry(_surface: Surface, { entry, window: w, showUsed, sta
 	// Authentic .eu-kpi-val in tall DIN Condensed (x=2..142)
 	inner += `<text x="2" y="55" fill="${isCritical ? EU_CHART_RED : accent}" font-family="${FONT_TELOP}" font-size="${primarySize}" font-weight="700" letter-spacing="0.4">${primarySvg}</text>`;
 	if (w && w.used !== undefined) {
-		inner += evaKanji(142, 53, showUsed ? "使用" : "残量", 13.5, EU_MUTED, "end");
+		const peer = entry.provider === "antigravity"
+			? (entry.windows ?? []).find((x) => x !== w && x.used !== undefined)
+			: undefined;
+		if (peer && peer.used !== undefined) {
+			const peerRem = Math.max(0, Math.min(100, peer.remaining ?? 100 - peer.used));
+			const peerVal = Math.round(showUsed ? Math.max(0, peer.used) : peerRem);
+			inner += `<text x="142" y="53" fill="${EU_MUTED}" font-family="${FONT_MONO}" font-size="10.5" font-weight="700" text-anchor="end">${esc(shortTag(peer))} ${peerVal}%</text>`;
+		} else {
+			inner += evaKanji(142, 53, showUsed ? "使用" : "残量", 13.5, EU_MUTED, "end");
+		}
 	} else if (!w) {
 		const todayWin = (entry.windows ?? []).find((x) => /今日|today/i.test(x.name) && x.display);
 		if (todayWin?.display) {

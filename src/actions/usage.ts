@@ -16,6 +16,7 @@ import streamDeck, {
 	type WillDisappearEvent,
 } from "@elgato/streamdeck";
 import type { JsonValue } from "@elgato/utils";
+import { AGY_MIN_POLL_MS, readAgyQuota } from "../agy";
 import {
 	accountId,
 	accountLabel,
@@ -58,6 +59,7 @@ const TICK_MS = 15_000;
 const CACHE_JITTER_MS = 1_000;
 
 const intervalMs = (s: Settings) => Math.max(15, Number(s.interval) || 60) * 1000;
+const isAgySlot = (s: Settings) => s.account?.toLowerCase().startsWith("antigravity") ?? false;
 
 @action({ UUID: "dev.s2m.magpie-quota-sd.usage" })
 export class UsageAction extends SingletonAction<Settings> {
@@ -216,13 +218,34 @@ export class UsageAction extends SingletonAction<Settings> {
 		if (!slot) return;
 		const gw = this.#gateway;
 		const maxAgeMs = Math.max(0, intervalMs(slot.settings) - CACHE_JITTER_MS);
-		const [r, h, u] = await Promise.all([
+		const wantsAgy = [...this.#slots.values()].some((s) => isAgySlot(s.settings));
+		const agyLive = live && isAgySlot(slot.settings);
+		const [r, h, u, agy] = await Promise.all([
 			readQuotas(gw, { live, maxAgeMs }),
 			readHistory(gw, Math.max(60_000, maxAgeMs)),
 			readTodayUsage(gw, Math.max(60_000, maxAgeMs)),
+			wantsAgy ? readAgyQuota({ live: agyLive, minPollMs: AGY_MIN_POLL_MS }) : Promise.resolve(undefined),
 		]);
 		if (gw !== this.#gateway) return;
-		await this.#applySnapshot(r, h.data, u.data);
+
+		let mergedData = r.data;
+		if (agy?.entry) {
+			const base = mergedData ? [...mergedData] : [];
+			if (!base.some((e) => e.provider === "antigravity")) {
+				const agyEntry = agy.gated ? { ...agy.entry, readError: agy.gated } : agy.entry;
+				base.push(agyEntry);
+			}
+			mergedData = base;
+		}
+		let mergedHistory = h.data;
+		if (agy?.history) {
+			const baseH = mergedHistory ? [...mergedHistory] : [];
+			if (!baseH.some((x) => x.provider === "antigravity")) {
+				baseH.push(agy.history);
+			}
+			mergedHistory = baseH;
+		}
+		await this.#applySnapshot({ ...r, data: mergedData }, mergedHistory, u.data);
 	}
 
 	async #step(slot: Slot, by: number) {
@@ -276,10 +299,13 @@ export class UsageAction extends SingletonAction<Settings> {
 		}
 		const entry = this.#pick(slot);
 		if (!entry) {
-			if (slot.settings.reserved || slot.settings.account?.toLowerCase().startsWith("antigravity")) {
+			if (slot.settings.reserved || isAgySlot(slot.settings)) {
 				return this.#show(slot, renderStandby(surface, slot.settings.label || "AGY"));
 			}
 			return this.#show(slot, renderMessage(surface, "magpie", slot.settings.account ? "Account not found" : "No accounts"));
+		}
+		if (entry.error && !(entry.windows?.length) && !entry.balance) {
+			return this.#show(slot, renderMessage(surface, slot.settings.label || entry.name, entry.error));
 		}
 
 		const list = views(entry);
