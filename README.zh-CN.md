@@ -154,3 +154,12 @@ scripts/deploy_remote.sh <your-ssh-host> [remote-home]
 - 上游项目：[`gcnwm/magpie-quota-sd`](https://github.com/gcnwm/magpie-quota-sd) — Copyright (c) 2026 Zois Li（MIT）。
 - 定制增强维护于 `eva-custom` 分支。
 - 内置属性检查器组件 `sdpi-components` v4.0.1（MIT，© Corsair Memory Inc.）包含 Lit（BSD-3-Clause，© Google LLC），详见 [NOTICE](NOTICE) 与构建生成的 `dev.s2m.magpie-quota-sd.sdPlugin/bin/THIRD_PARTY_NOTICES.txt`。
+
+<details>
+<summary>⚡ EVA 同步率彩蛋 · 键帽配色释义</summary>
+
+- **绿色 HUD（同步良好）**：剩余额度充裕，LCL 浓度稳定，请继续放心烧 Token。
+- **琥珀警戒（同步率下降）**：5h/7d 窗口逼近阈值，建议切流或错峰。
+- **暴走归零（活动限界）**：额度耗尽或网关失联，键帽转入暗态节流，等待下一次重置窗口恢复同步。
+
+</details>
