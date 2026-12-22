@@ -1,0 +1,31 @@
+name: Feature Request
+description: Propose an improvement to the EVA HUD renderer, telemetry, or Stream Deck actions.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Problem & Motivation
+      description: What problem does this solve?
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Target Module
+      options:
+        - Gateway polling & telemetry (src/quota.ts)
+        - AGY collector (src/agy.ts)
+        - SVG renderer (src/render.ts)
+        - Action lifecycle (src/actions/usage.ts)
+        - Tooling / CI / Docs
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Offline Acceptance Criteria
+      description: How should this be verified without live vendor credentials or physical hardware?
+    validations:
+      required: true

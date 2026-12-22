@@ -58,6 +58,24 @@ const flush = async () => {
 	await new Promise<void>((r) => setImmediate(r));
 };
 
+const decodeSvg = (dataUrl: string) =>
+	dataUrl.startsWith("data:image/svg+xml;base64,")
+		? Buffer.from(dataUrl.slice("data:image/svg+xml;base64,".length), "base64").toString("utf8")
+		: decodeURIComponent(dataUrl);
+
+const isQuotaRequest = (url: string) => /\/v1\/magpie\/quotas(\?|$)/.test(url);
+
+const mockGatewayResponse = (url: string, quotas: QuotaEntry[], fail = false) => {
+	if (fail && isQuotaRequest(url)) return new Response("err", { status: 500 });
+	if (url.includes("/v1/magpie/quotas/history")) {
+		return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } });
+	}
+	if (url.includes("/v1/magpie/usage")) {
+		return new Response(JSON.stringify({ series: [] }), { status: 200, headers: { "content-type": "application/json" } });
+	}
+	return new Response(JSON.stringify({ data: quotas }), { status: 200, headers: { "content-type": "application/json" } });
+};
+
 function makeQuotas(overrides?: { used5h?: number; resetsAt5h?: string; readError?: string }): QuotaEntry[] {
 	return [
 		{
@@ -79,7 +97,7 @@ function makeQuotas(overrides?: { used5h?: number; resetsAt5h?: string; readErro
 					name: "7d",
 					used: 15,
 					remaining: 85,
-					resetsAt: "2026-12-22T12:00:00.000Z",
+					resetsAt: "2026-12-22T12:30:00.000Z",
 					span: 7 * 86400,
 				},
 			],
@@ -105,13 +123,7 @@ describe("UsageAction frame deduplication and gateway reload guard", () => {
 
 		let currentQuotas = makeQuotas();
 		let failGateway = false;
-		globalThis.fetch = (async () => {
-			if (failGateway) return new Response("err", { status: 500 });
-			return new Response(JSON.stringify({ data: currentQuotas }), {
-				status: 200,
-				headers: { "content-type": "application/json" },
-			});
-		}) as typeof fetch;
+		globalThis.fetch = (async (input: string | URL | Request) => mockGatewayResponse(String(input), currentQuotas, failGateway)) as typeof fetch;
 
 		const usage = new UsageAction();
 		usage.setGateway({ gateway: nextGatewayUrl() });
@@ -152,11 +164,10 @@ describe("UsageAction frame deduplication and gateway reload guard", () => {
 			}
 			const countAfterStale = key.images.length;
 			assert.ok(countAfterStale >= 4, "stale flag change triggers a new push");
-			assert.match(decodeURIComponent(key.images.at(-1)!), /opacity="\.5"/, "stale frame is dimmed");
+			assert.match(decodeSvg(key.images.at(-1)!), /opacity="\.55"/, "stale frame is dimmed");
 
-			// Short key tap increments cycle index -> switches from 5h to 7d -> new push
-			usage.onKeyDown({ action: key } as never);
-			await usage.onKeyUp({ action: key } as never);
+			// Touch tap increments cycle index -> switches from 5h to 7d -> new push
+			await usage.onTouchTap({ action: key, payload: { hold: false } } as never);
 			assert.equal(key.images.length, countAfterStale + 1, "cycle change triggers a new push");
 		} finally {
 			usage.onWillDisappear({ action: key } as never);
@@ -250,12 +261,10 @@ describe("UsageAction frame deduplication and gateway reload guard", () => {
 
 		let fetchCount = 0;
 		const quotas = makeQuotas();
-		globalThis.fetch = (async () => {
-			fetchCount++;
-			return new Response(JSON.stringify({ data: quotas }), {
-				status: 200,
-				headers: { "content-type": "application/json" },
-			});
+		globalThis.fetch = (async (input: string | URL | Request) => {
+			const url = String(input);
+			if (isQuotaRequest(url)) fetchCount++;
+			return mockGatewayResponse(url, quotas);
 		}) as typeof fetch;
 
 		const usage = new UsageAction();
@@ -421,12 +430,9 @@ describe("UsageAction snapshot broadcasting and polling efficiency", () => {
 		let failGateway = false;
 		const requestedUrls: string[] = [];
 		globalThis.fetch = (async (input: string | URL | Request) => {
-			requestedUrls.push(String(input));
-			if (failGateway) return new Response("err", { status: 500 });
-			return new Response(JSON.stringify({ data: currentQuotas }), {
-				status: 200,
-				headers: { "content-type": "application/json" },
-			});
+			const url = String(input);
+			if (isQuotaRequest(url)) requestedUrls.push(url);
+			return mockGatewayResponse(url, currentQuotas, failGateway);
 		}) as typeof fetch;
 
 		const usage = new UsageAction();
@@ -451,7 +457,7 @@ describe("UsageAction snapshot broadcasting and polling efficiency", () => {
 				await flush();
 			}
 			assert.equal(requestedUrls.length, 2, "periodic poll issues a single fetch");
-			assert.match(decodeURIComponent(key.images.at(-1)!), /50%/, "triggering key renders updated reading");
+			assert.match(decodeSvg(key.images.at(-1)!), /50%/, "triggering key renders updated reading");
 			assert.equal(
 				dial.feedbacks.at(-1),
 				renderEntry("dial", { entry: currentQuotas[1], window: undefined, showUsed: false, stale: false }),
@@ -469,7 +475,7 @@ describe("UsageAction snapshot broadcasting and polling efficiency", () => {
 
 			assert.equal(requestedUrls.length, 3, "manual live read issues a single live fetch");
 			assert.ok(!requestedUrls.at(-1)!.includes("kept=1"), "live read omits ?kept=1");
-			assert.match(decodeURIComponent(key.images.at(-1)!), /35%/, "pressed key renders fresh live reading");
+			assert.match(decodeSvg(key.images.at(-1)!), /35%/, "pressed key renders fresh live reading");
 			assert.equal(
 				dial.feedbacks.at(-1),
 				renderEntry("dial", { entry: currentQuotas[1], window: undefined, showUsed: false, stale: false }),
@@ -484,8 +490,8 @@ describe("UsageAction snapshot broadcasting and polling efficiency", () => {
 			assert.equal(requestedUrls.length, 4, "failed live read issues a single fetch");
 			assert.equal(dial.alerts, 1, "triggering dial shows alert on live read failure");
 			assert.equal(key.alerts, 0, "sibling key does not show alert");
-			assert.match(decodeURIComponent(dial.feedbacks.at(-1)!), /opacity="\.5"/, "triggering dial renders stale");
-			assert.match(decodeURIComponent(key.images.at(-1)!), /opacity="\.5"/, "sibling key receives error and renders stale");
+			assert.match(decodeSvg(dial.feedbacks.at(-1)!), /opacity="\.55"/, "triggering dial renders stale");
+			assert.match(decodeSvg(key.images.at(-1)!), /opacity="\.55"/, "sibling key receives error and renders stale");
 		} finally {
 			usage.onWillDisappear({ action: key } as never);
 			usage.onWillDisappear({ action: dial } as never);
@@ -501,12 +507,10 @@ describe("UsageAction snapshot broadcasting and polling efficiency", () => {
 
 		const fetchTimestamps: number[] = [];
 		const quotas = makeQuotas();
-		globalThis.fetch = (async () => {
-			fetchTimestamps.push(Date.now() - t0);
-			return new Response(JSON.stringify({ data: quotas }), {
-				status: 200,
-				headers: { "content-type": "application/json" },
-			});
+		globalThis.fetch = (async (input: string | URL | Request) => {
+			const url = String(input);
+			if (isQuotaRequest(url)) fetchTimestamps.push(Date.now() - t0);
+			return mockGatewayResponse(url, quotas);
 		}) as typeof fetch;
 
 		const usage = new UsageAction();
@@ -559,12 +563,9 @@ describe("UsageAction snapshot broadcasting and polling efficiency", () => {
 		const requests: string[] = [];
 		globalThis.fetch = (async (input: string | URL | Request) => {
 			const url = String(input);
-			requests.push(url);
+			if (isQuotaRequest(url)) requests.push(url);
 			const quotas = url.startsWith(gw2) ? makeQuotas({ used5h: 80 }) : makeQuotas({ used5h: 20 });
-			return new Response(JSON.stringify({ data: quotas }), {
-				status: 200,
-				headers: { "content-type": "application/json" },
-			});
+			return mockGatewayResponse(url, quotas);
 		}) as typeof fetch;
 
 		const usage = new UsageAction();
@@ -583,8 +584,8 @@ describe("UsageAction snapshot broadcasting and polling efficiency", () => {
 
 			assert.equal(requests.length, 2, "switching gateway issues a single fetch for all active slots");
 			assert.ok(requests[1].startsWith(gw2), "fetch targets the new gateway");
-			assert.match(decodeURIComponent(key1.images.at(-1)!), /20%/, "first slot updates from new gateway");
-			assert.match(decodeURIComponent(key2.images.at(-1)!), /20%/, "second slot updates from new gateway");
+			assert.match(decodeSvg(key1.images.at(-1)!), /20%/, "first slot updates from new gateway");
+			assert.match(decodeSvg(key2.images.at(-1)!), /20%/, "second slot updates from new gateway");
 		} finally {
 			usage.onWillDisappear({ action: key1 } as never);
 			usage.onWillDisappear({ action: key2 } as never);
@@ -601,12 +602,10 @@ describe("UsageAction snapshot broadcasting and polling efficiency", () => {
 
 			let fetchCount = 0;
 			const quotas = makeQuotas();
-			globalThis.fetch = (async () => {
-				fetchCount++;
-				return new Response(JSON.stringify({ data: quotas }), {
-					status: 200,
-					headers: { "content-type": "application/json" },
-				});
+			globalThis.fetch = (async (input: string | URL | Request) => {
+				const url = String(input);
+				if (isQuotaRequest(url)) fetchCount++;
+				return mockGatewayResponse(url, quotas);
 			}) as typeof fetch;
 
 			const usage = new UsageAction();

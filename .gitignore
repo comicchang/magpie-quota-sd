@@ -1,4 +1,68 @@
+# 1. Local Secrets, Env, Configs, State & Runtime Locks
+/.envs/
+.env
+.env.local
+.env.*.local
+*.pid
+*.token
+*.key
+*.pem
+*.incoming.[0-9]*
+
+# 2. Dependencies, Caches & Test Artifacts
 node_modules/
+.pnpm-store/
+.npm/
+coverage/
+*.tsbuildinfo
+.cache/
+
+# 3. Build & Stream Deck Plugin Outputs
 dist/
+build/
+*.streamDeckPlugin
 *.sdPlugin/bin/
+*.o
+*.so
+*.dylib
+
+# 4. Large Binaries, Archives & Local Databases
+*.tar.gz
+*.tgz
+*.zip
+*.bin
+*.db
+*.sqlite*
+*.jsonl
+*.parquet
+
+# 5. Logs & Runtime Snapshots
 *.sdPlugin/logs/
+logs/
+*.log
+local/
+/work/
+
+# 6. Temp Files, Backups, OS & Editor Junk
+*.tmp
+*.bak
+*.orig
+*.swp
+*~
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.fleet/
+
+# 7. Local Agent & Tooling Overlays
+/.drafts/
+.agents/
+.claude/
+.codex/
+.dotai/
+.omp/
+.omo/
+.serena/
+.memsearch/
+.code-review-graph/

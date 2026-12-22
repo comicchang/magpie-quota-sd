@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report unexpected behavior, rendering issues, or quota polling bugs.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Gateway polling & telemetry (src/quota.ts)
+        - AGY Gemini-only collector (src/agy.ts)
+        - EVA HUD SVG renderer (src/render.ts)
+        - Stream Deck / OpenDeck action (src/actions/usage.ts)
+        - Property Inspector UI (ui/quota.html)
+        - Build / CI / Deploy script
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: Describe what you expected to happen and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Configure slot with ...
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Stream Deck / OpenDeck version, Node.js version, branch/commit.
+      placeholder: macOS 15 / OpenDeck / Node 24 / eva-custom
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy & Sanitization Check
+      options:
+        - label: I have removed all gateway keys, tokens, personal paths, and private LAN IP addresses from this report.
+          required: true

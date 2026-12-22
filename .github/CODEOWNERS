@@ -1,0 +1,11 @@
+# Default ownership for the eva-custom fork
+* @comicchang
+
+# Core plugin source and tests
+/src/ @comicchang
+/test/ @comicchang
+
+# CI, build, and deployment scripts
+/.github/ @comicchang
+/scripts/ @comicchang
+/Makefile @comicchang

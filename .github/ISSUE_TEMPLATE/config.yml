@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Reporting
+    url: https://github.com/comicchang/magpie-quota-sd/blob/eva-custom/SECURITY.md
+    about: Please read SECURITY.md before reporting security issues.
+  - name: Upstream Project (gcnwm/magpie-quota-sd)
+    url: https://github.com/gcnwm/magpie-quota-sd
+    about: Report upstream-only bugs or features directly to the original repository.

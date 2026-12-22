@@ -1,71 +1,156 @@
-# Quota for magpie — Stream Deck plugin
+<p align="center">
+  <img src="docs/assets/magpie-quota-sd-banner.png" alt="Quota for magpie (eva-custom) Hero Banner" width="100%" />
+</p>
 
-A Stream Deck plugin that shows what is left of your AI subscriptions, coding plans and key balances, as read by [magpie](https://usemagpie.ai), on a key or on a Stream Deck + dial.
+<h1 align="center">Quota for magpie (<code>eva-custom</code>)</h1>
 
-The look follows Elgato's own Codex plugin: a caption, the share left in large type, the window and when it resets, and a meter.
+<p align="center">
+  EVA HUD Stream Deck / OpenDeck plugin for live AI subscription quotas, 24h burn sparklines, and gated AGY Gemini-only telemetry via <a href="https://usemagpie.ai">magpie</a>.
+</p>
 
-## How it works
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-f08724.svg" alt="License: MIT" /></a>
+  <a href="https://github.com/comicchang/magpie-quota-sd/actions/workflows/build.yml"><img src="https://github.com/comicchang/magpie-quota-sd/actions/workflows/build.yml/badge.svg?branch=eva-custom" alt="CI Status" /></a>
+  <img src="https://img.shields.io/badge/Stream%20Deck%20SDK-v3-38bdf8.svg" alt="Stream Deck SDK v3" />
+  <img src="https://img.shields.io/badge/Node.js-24-5ee39b.svg" alt="Node.js 24" />
+  <img src="https://img.shields.io/badge/Upstream-gcnwm%2Fmagpie--quota--sd-64748b.svg" alt="Upstream Fork" />
+</p>
 
-magpie gathers every account's usage (each provider plugin's `auth.usage` hook, its built-in vendors, key balances) and serves it on its local gateway at `GET /v1/magpie/quotas`. The plugin reads the kept readings (`?kept=1`), which never reach the vendors, every 60 seconds by default. Holding a key or pushing a dial asks magpie to read the account from the vendor again.
+<p align="center">
+  <b>English</b> | <a href="README.zh-CN.md">简体中文</a>
+  &nbsp;·&nbsp;
+  <a href="#architecture">Architecture</a>
+  &nbsp;·&nbsp;
+  <a href="#quickstart">Quickstart</a>
+  &nbsp;·&nbsp;
+  <a href="#usage">Usage</a>
+  &nbsp;·&nbsp;
+  <a href="#repository-layout">Layout</a>
+  &nbsp;·&nbsp;
+  <a href="#license-and-attribution">License</a>
+</p>
 
-## Requirements
+## Overview
 
-- Stream Deck 7.1 or later, on Windows 10+ or macOS 13+
-- magpie running on this computer (or another one sharing its gateway on the network)
+**Quota for magpie (`eva-custom`)** is a maintained fork of [`gcnwm/magpie-quota-sd`](https://github.com/gcnwm/magpie-quota-sd) (MIT, © Zois Li) that brings a high-contrast 1995-inspired **EVA HUD** interface, usage/spend **sparklines with ETA & pure reset countdowns**, and a strictly gated **Gemini-only AGY collector** to Stream Deck and OpenDeck hardware.
 
-## Install
+All readings are polled strictly from your configured local/private [magpie](https://usemagpie.ai) gateway (`GET /v1/magpie/quotas?kept=1` by default — zero unsolicited vendor calls). Optional `agy usage --json` collection runs only when **both** a live Antigravity agent is active and macOS explicitly reports the session unlocked.
 
-Download `dev.s2m.magpie-quota-sd.streamDeckPlugin` from the [latest release](https://github.com/gcnwm/magpie-quota-sd/releases/latest) and open it: Stream Deck asks to install the plugin.
+<a id="architecture"></a>
+## Architecture
 
-Or build and link it from source:
+<p align="center">
+  <img src="docs/assets/architecture-overview.svg" alt="magpie-quota-sd eva-custom architecture overview" width="100%" />
+</p>
+
+## Highlights
+
+| Capability | Details | Source |
+| --- | --- | --- |
+| **Single-fetch snapshot broadcast** | Coalesces staggered slot timers onto one gateway fetch and broadcasts snapshots to every active key/dial. | [src/actions/usage.ts](src/actions/usage.ts) |
+| **EVA HUD SVG renderer** | 144×144 base64 SVG cards with unified MAGI Amber chrome, DIN Condensed KPIs, 10-segment energy bar, critical red alert (`≤10%`), and dimmed stale state (`opacity=".55"`). | [src/render.ts](src/render.ts) |
+| **24h sparkline & pure countdowns** | Combines `/v1/magpie/quotas/history?days=7` and `/v1/magpie/usage?period=today` fallbacks with duration-only countdowns (`XhYYm`, `XdXh`, `Xm`). | [src/quota.ts](src/quota.ts) |
+| **Dual-gated AGY collector** | Official read-only `agy usage --json` CLI gated on live Herdr/local agent + fail-closed macOS screen-unlock check, ≥5-minute cooldown, Gemini-only (`3p-*` excluded). | [src/agy.ts](src/agy.ts) |
+| **Frame deduplication** | Suppresses unchanged `setImage` / `setFeedback` IPC pushes; retries automatically on push failure. | [src/actions/usage.ts](src/actions/usage.ts) |
+| **Hygiene & CI guardrails** | Automated tests block personal paths, private LAN IPs, and unallowlisted binaries on every push and PR across `main` and `eva-custom`. | [test/hygiene.test.ts](test/hygiene.test.ts) |
+
+<a id="repository-layout"></a>
+## Repository Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/plugin.ts` | Stream Deck SDK v3 entry point and global settings wiring |
+| `src/quota.ts` | Gateway HTTP client, caching, window ranking, and sparkline/ETA telemetry builder |
+| `src/agy.ts` | Dual-gated, Gemini-only `agy usage --json` collector with 24h local cache |
+| `src/render.ts` | EVA HUD SVG renderer (active KPI, sparkline, standby, loading, alert states) |
+| `src/actions/usage.ts` | Multi-slot scheduler, snapshot broadcaster, GUI launch shortcut, and IPC deduplication |
+| `dev.s2m.magpie-quota-sd.sdPlugin/` | Plugin manifest, icons, dial layout, and Property Inspector UI |
+| `test/` | Bundled Node test runner (`run.mjs`), action tests (`usage.test.ts`), AGY tests (`agy.test.ts`), and hygiene guardrails (`hygiene.test.ts`) |
+| `scripts/deploy_remote.sh` | Sanitized macOS OpenDeck deploy script (requires explicit `DEPLOY_HOST` / `$1`) |
+| `docs/assets/` | Vector architecture diagram (`architecture-overview.svg`) and showcase banner |
+| `.github/` | CI workflow (`build.yml`), PR/Issue templates, and `CODEOWNERS` |
+
+<a id="quickstart"></a>
+## Quickstart
+
+### Prerequisites
+
+- Node.js 24+ and `pnpm` 12+
+- Stream Deck 7.1+ (macOS 13+ / Windows 10+) or OpenDeck
+- A running [magpie](https://usemagpie.ai) gateway (default: `http://127.0.0.1:3425`)
+
+### Build & Offline Verification
 
 ```sh
-pnpm install
-pnpm build
-pnpm sd:link      # links the .sdPlugin folder into Stream Deck
+pnpm install --frozen-lockfile
+pnpm run typecheck
+pnpm test
+pnpm run build
 ```
 
-`pnpm sd:pack` builds the installer into `dist/`.
+Or run via `Makefile`:
 
-## Use
+```sh
+make check          # typecheck + test + build
+make validate       # streamdeck validate
+make pack           # builds dist/dev.s2m.magpie-quota-sd.streamDeckPlugin
+```
 
-Drag **Quota for magpie → Usage** onto a key or a dial, then choose in its settings:
+### Link into Stream Deck
 
-| Setting | |
-|---|---|
-| Account | Which account, coding plan or key to show. Empty: the first one with a reading. |
-| Window | Tightest first (auto), **5 hours**, **7 days / weekly**, Balance, or one of the account's own windows. 5 hours and 7 days pick that window on any account that has one, whatever the vendor names it. |
-| Show | The share left, or the share used. |
-| Every (s) | How often to read magpie, 15 seconds or more (default 60). |
-| Gateway | magpie's address, `http://127.0.0.1:3425` by default. Shared by every key. |
-| Gateway key | Only for a magpie on another computer: one of its gateway keys. |
+```sh
+pnpm run sd:link
+```
 
-| | Key | Dial |
-|---|---|---|
-| Next window | Tap | Turn, or tap the strip |
-| Read again from the vendor | Hold | Push, or hold the strip |
+### Remote OpenDeck Deploy (Optional, macOS)
 
-The meter turns red at 10% left or less. A dimmed key means the reading shown is an old one, since the latest read failed. When reading again fails, the key or dial shows an alert, and the reason is in the plugin's log.
+`scripts/deploy_remote.sh` fails closed unless a target SSH host is explicitly supplied:
+
+```sh
+DEPLOY_HOST=<your-ssh-host> scripts/deploy_remote.sh
+# or:
+scripts/deploy_remote.sh <your-ssh-host> [remote-home]
+```
+
+Optional overrides: `REMOTE_HOME`, `REMOTE_PLUGIN_DIR`, `REMOTE_LOG_FILE`, `REMOTE_LAUNCH_AGENT`, `WAIT_SECONDS`.
+
+<a id="usage"></a>
+## Usage
+
+Drag **Quota for magpie → Usage** onto a key or dial and configure its Property Inspector:
+
+| Setting | Description |
+| --- | --- |
+| **Account** | Account, coding plan, or key to display (empty = first account with a reading). Prefix `antigravity|` enables the AGY standby/Gemini slot. |
+| **Window** | Tightest first (auto), `5 hours`, `7 days / weekly`, `Balance`, or any account-specific window. |
+| **Show** | Share left (`remaining`) or share used (`used`). |
+| **Every (s)** | Polling interval in seconds (minimum `15`, default `60`). |
+| **Gateway** | magpie gateway URL (default `http://127.0.0.1:3425`, shared across slots). |
+| **Gateway key** | Bearer key for a remote magpie gateway (stored locally in Stream Deck settings). |
+
+| Interaction | Key (`eva-custom`) | Dial |
+| --- | --- | --- |
+| Short press / tap | Open magpie desktop GUI (or gateway URL fallback) | Next window |
+| Long press (≥600ms) / push | Force live refresh from the vendor | Force live refresh from the vendor |
+| Rotate | — | Step through windows |
+
+## Documentation & Governance
+
+- [CHANGELOG.md](CHANGELOG.md) — release and fork history
+- [ROADMAP.md](ROADMAP.md) — done, in-progress, and planned items
+- [CONTRIBUTING.md](CONTRIBUTING.md) — branch strategy, local verification, and hygiene rules
+- [SECURITY.md](SECURITY.md) — data handling, fail-closed gates, and vulnerability reporting
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community standards
+- [NOTICE](NOTICE) — upstream and vendored third-party attribution
 
 ## Privacy
 
-The plugin talks only to the magpie gateway you set, and collects no data. A gateway key, if you set one, is kept in Stream Deck's settings on this computer.
+This plugin talks only to your configured magpie gateway (and optionally the local official `agy usage --json` CLI when dual-gated). It collects no analytics or telemetry, and gateway keys remain in local Stream Deck / OpenDeck settings.
 
-## Develop
+<a id="license-and-attribution"></a>
+## License & Attribution
 
-```sh
-pnpm watch         # rebuild on change and restart the plugin
-pnpm typecheck
-pnpm sd:validate
-```
-
-To release, bump `Version` in the manifest and `version` in `package.json`, then push a tag such as `v0.1.1`: CI builds the installer and publishes it on the release, with the tag's message as its notes.
-
-- `src/quota.ts` reads the gateway and picks windows.
-- `src/render.ts` draws the key (144×144) and dial (200×100) images as SVG.
-- `src/actions/usage.ts` is the action: keys, dials, settings and the property inspector's lists.
-- The plugin's log is `%APPDATA%\Elgato\StreamDeck\logs\dev.s2m.magpie-quota-sd0.log` (on macOS, `~/Library/Logs/ElgatoStreamDeck/`).
-
-## License
-
-[MIT](LICENSE) © Zois Li
+- Distributed under the [MIT License](LICENSE).
+- Upstream project: [`gcnwm/magpie-quota-sd`](https://github.com/gcnwm/magpie-quota-sd) — Copyright (c) 2026 Zois Li (MIT).
+- Fork customizations maintained on branch `eva-custom`.
+- Vendored Property Inspector library `sdpi-components` v4.0.1 (MIT, © Corsair Memory Inc.) bundling Lit (BSD-3-Clause, © Google LLC); see [NOTICE](NOTICE) and generated `dev.s2m.magpie-quota-sd.sdPlugin/bin/THIRD_PARTY_NOTICES.txt`.

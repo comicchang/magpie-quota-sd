@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="magpie-quota-sd eva-custom architecture overview">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#07090f"/>
+      <stop offset="55%" stop-color="#0b101b"/>
+      <stop offset="100%" stop-color="#110d0f"/>
+    </linearGradient>
+    <linearGradient id="amberGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f08724"/>
+      <stop offset="100%" stop-color="#f7b267"/>
+    </linearGradient>
+    <linearGradient id="mintGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5ee39b"/>
+      <stop offset="100%" stop-color="#22c55e"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#60a5fa"/>
+    </linearGradient>
+    <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5ee39b" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#5ee39b" stop-opacity="0.02"/>
+    </linearGradient>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#f08724"/>
+    </marker>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowMint" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 z" fill="#5ee39b"/>
+    </marker>
+    <filter id="cardGlow" x="-8%" y="-8%" width="116%" height="116%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Outer Dark Card Container -->
+  <rect x="0" y="0" width="1200" height="560" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="558" rx="17" fill="none" stroke="#243045" stroke-width="1.5"/>
+
+  <!-- Subtle Technical Grid -->
+  <g stroke="#1b2434" stroke-width="1" opacity="0.45">
+    <line x1="40" y1="92" x2="1160" y2="92"/>
+    <line x1="40" y1="490" x2="1160" y2="490"/>
+  </g>
+
+  <!-- Header -->
+  <rect x="40" y="30" width="6" height="44" rx="3" fill="#f08724"/>
+  <text x="60" y="50" fill="#f4f1ea" font-family="'SF Pro Display', 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="0.4">magpie-quota-sd · Architecture Overview</text>
+  <text x="60" y="71" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="12">eva-custom fork · Single-fetch snapshot broadcast · Dual-gated AGY collector · EVA HUD SVG renderer</text>
+
+  <!-- Header Pill Badges -->
+  <rect x="920" y="38" width="112" height="28" rx="14" fill="#182235" stroke="#334155"/>
+  <text x="976" y="56" fill="#38bdf8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" text-anchor="middle">SDK v3 / Node 24</text>
+  <rect x="1044" y="38" width="116" height="28" rx="14" fill="#23140b" stroke="#7d4614"/>
+  <text x="1102" y="56" fill="#f08724" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" text-anchor="middle">144×144 SVG</text>
+
+  <!-- Column Labels -->
+  <text x="168" y="120" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.2" text-anchor="middle">1 · DATA SOURCES</text>
+  <text x="458" y="120" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.2" text-anchor="middle">2 · SNAPSHOT BROADCASTER</text>
+  <text x="738" y="120" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.2" text-anchor="middle">3 · DECK SLOT ACTIONS</text>
+  <text x="1028" y="120" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.2" text-anchor="middle">4 · EVA SVG RENDERER</text>
+
+  <!-- Column 1: Card A - Magpie Gateway -->
+  <g filter="url(#cardGlow)">
+    <rect x="40" y="140" width="256" height="162" rx="12" fill="#101827" stroke="#2f415e" stroke-width="1.5"/>
+    <rect x="40" y="140" width="256" height="32" rx="12" fill="#162238"/>
+    <rect x="40" y="160" width="256" height="12" fill="#162238"/>
+    <circle cx="58" cy="156" r="4.5" fill="#38bdf8"/>
+    <text x="70" y="160" fill="#e2e8f0" font-family="'SF Pro Display', Arial, sans-serif" font-size="13" font-weight="700">Magpie Local Gateway</text>
+    <text x="56" y="196" fill="#38bdf8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11">GET /v1/magpie/quotas?kept=1</text>
+    <text x="56" y="216" fill="#cbd5e1" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">↳ omit ?kept=1 on long-press refresh</text>
+    <text x="56" y="242" fill="#38bdf8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11">GET /v1/magpie/quotas/history</text>
+    <text x="56" y="260" fill="#38bdf8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11">GET /v1/magpie/usage?period=today</text>
+    <text x="56" y="286" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10">src/quota.ts · Bearer auth · cached</text>
+  </g>
+
+  <!-- Column 1: Card B - AGY CLI Poller -->
+  <g filter="url(#cardGlow)">
+    <rect x="40" y="324" width="256" height="142" rx="12" fill="#141117" stroke="#6c4b27" stroke-width="1.5"/>
+    <rect x="40" y="324" width="256" height="32" rx="12" fill="#1f1612"/>
+    <rect x="40" y="344" width="256" height="12" fill="#1f1612"/>
+    <circle cx="58" cy="340" r="4.5" fill="#f08724"/>
+    <text x="70" y="344" fill="#f4e8dc" font-family="'SF Pro Display', Arial, sans-serif" font-size="13" font-weight="700">AGY CLI Quota Poller</text>
+    <text x="56" y="378" fill="#f7b267" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11">agy usage --json (read-only)</text>
+    <text x="56" y="400" fill="#cbd5e1" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">• Gate 1: Live AGY agent (Herdr)</text>
+    <text x="56" y="418" fill="#cbd5e1" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">• Gate 2: macOS unlocked (fail-closed)</text>
+    <text x="56" y="436" fill="#5ee39b" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">• Gemini-only (5h+7d) · ≥5m cooldown</text>
+    <text x="56" y="454" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10">src/agy.ts · 24h local history cache</text>
+  </g>
+
+  <!-- Column 2: Snapshot Broadcaster -->
+  <g filter="url(#cardGlow)">
+    <rect x="336" y="156" width="244" height="292" rx="12" fill="#0f1522" stroke="#7d4614" stroke-width="1.8"/>
+    <rect x="336" y="156" width="244" height="34" rx="12" fill="#23140b"/>
+    <rect x="336" y="178" width="244" height="12" fill="#23140b"/>
+    <text x="458" y="178" fill="#f08724" font-family="'SF Pro Display', Arial, sans-serif" font-size="13.5" font-weight="700" text-anchor="middle">UsageAction Broadcaster</text>
+
+    <rect x="354" y="206" width="208" height="58" rx="8" fill="#161f30" stroke="#2d3c56"/>
+    <text x="458" y="227" fill="#e2e8f0" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" text-anchor="middle">15s Scheduler Tick</text>
+    <text x="458" y="246" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10" text-anchor="middle">Coalesces staggered slots to</text>
+    <text x="458" y="258" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10" text-anchor="middle">single HTTP fetch per interval</text>
+
+    <rect x="354" y="278" width="208" height="58" rx="8" fill="#161f30" stroke="#2d3c56"/>
+    <text x="458" y="299" fill="#5ee39b" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" text-anchor="middle">Merge &amp; Telemetry Builder</text>
+    <text x="458" y="318" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10" text-anchor="middle">buildTelemetry(): 24h curve,</text>
+    <text x="458" y="330" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10" text-anchor="middle">burn ETA &amp; pure countdown</text>
+
+    <rect x="354" y="350" width="208" height="54" rx="8" fill="#161f30" stroke="#2d3c56"/>
+    <text x="458" y="372" fill="#f7b267" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" text-anchor="middle">Frame Deduplication</text>
+    <text x="458" y="391" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10" text-anchor="middle">Skips identical SVG IPC pushes</text>
+
+    <text x="458" y="428" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10" text-anchor="middle">src/actions/usage.ts</text>
+  </g>
+
+  <!-- Column 3: Stream Deck / OpenDeck Slot Actions -->
+  <g filter="url(#cardGlow)">
+    <rect x="620" y="156" width="236" height="86" rx="11" fill="#101827" stroke="#2e754f" stroke-width="1.5"/>
+    <text x="638" y="180" fill="#5ee39b" font-family="'SF Pro Display', Arial, sans-serif" font-size="13" font-weight="700">Slot · Subscription Key</text>
+    <text x="638" y="200" fill="#cbd5e1" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">Tap → open magpie GUI / URL</text>
+    <text x="638" y="217" fill="#cbd5e1" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">Hold ≥600ms → live vendor read</text>
+    <text x="638" y="232" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="9.5">Alert shown only on trigger slot</text>
+
+    <rect x="620" y="259" width="236" height="86" rx="11" fill="#101827" stroke="#334155" stroke-width="1.5"/>
+    <text x="638" y="283" fill="#38bdf8" font-family="'SF Pro Display', Arial, sans-serif" font-size="13" font-weight="700">Slot · Encoder / Dial</text>
+    <text x="638" y="303" fill="#cbd5e1" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">Rotate / Tap → next window</text>
+    <text x="638" y="320" fill="#cbd5e1" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">Push / Hold → live vendor read</text>
+    <text x="638" y="335" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="9.5">layouts/usage.json full-canvas</text>
+
+    <rect x="620" y="362" width="236" height="86" rx="11" fill="#111116" stroke="#5e5e66" stroke-width="1.5"/>
+    <text x="638" y="386" fill="#f4f1ea" font-family="'SF Pro Display', Arial, sans-serif" font-size="13" font-weight="700">Slot · AGY Standby</text>
+    <text x="638" y="406" fill="#cbd5e1" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">7D primary + 5H peer readout</text>
+    <text x="638" y="423" fill="#a39589" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">When gated → SOUND ONLY card</text>
+    <text x="638" y="438" fill="#94a3b8" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="9.5">Zero Claude/GPT (3p-*) buckets</text>
+  </g>
+
+  <!-- Column 4: Dynamic SVG Gauge Renderer (Mock EVA Key Card) -->
+  <g filter="url(#cardGlow)">
+    <rect x="896" y="140" width="264" height="326" rx="12" fill="#0b0e14" stroke="#7d4614" stroke-width="1.6"/>
+    <text x="1028" y="168" fill="#f08724" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" text-anchor="middle">src/render.ts · Base64 SVG</text>
+
+    <!-- Mock 144x144 EVA HUD Card (scaled ~1.25x = 180x180 centered at x=938, y=184) -->
+    <g transform="translate(938, 184)">
+      <rect x="0" y="0" width="180" height="180" rx="8" fill="#0b0607" stroke="#7d4614" stroke-width="1.5"/>
+      <rect x="0" y="0" width="180" height="2.5" fill="#f08724"/>
+      <rect x="0" y="177.5" width="180" height="2.5" fill="#f08724"/>
+      <!-- Panel head -->
+      <rect x="1" y="2.5" width="178" height="28" fill="#12090a"/>
+      <line x1="1" y1="30.5" x2="179" y2="30.5" stroke="#7d4614" stroke-width="1"/>
+      <text x="8" y="22" fill="#f08724" font-family="'DIN Condensed', 'Arial Narrow', sans-serif" font-size="17" font-weight="700" letter-spacing="0.6">SYNTHETIC</text>
+      <text x="172" y="21" fill="#f08724" font-family="'SF Mono', Menlo, monospace" font-size="11" font-weight="700" text-anchor="end">5H</text>
+      <!-- KPI Value -->
+      <text x="8" y="68" fill="#5ee39b" font-family="'DIN Condensed', 'Arial Narrow', sans-serif" font-size="40" font-weight="700">68%</text>
+      <text x="172" y="64" fill="#a39589" font-family="'SF Mono', Menlo, monospace" font-size="11" font-weight="700" text-anchor="end">LEFT</text>
+      <!-- 10-segment Energy Bar -->
+      <g transform="translate(4, 75)">
+        <rect x="0" y="0" width="14.5" height="5" fill="#5ee39b"/>
+        <rect x="17.5" y="0" width="14.5" height="5" fill="#5ee39b"/>
+        <rect x="35" y="0" width="14.5" height="5" fill="#5ee39b"/>
+        <rect x="52.5" y="0" width="14.5" height="5" fill="#5ee39b"/>
+        <rect x="70" y="0" width="14.5" height="5" fill="#5ee39b"/>
+        <rect x="87.5" y="0" width="14.5" height="5" fill="#5ee39b"/>
+        <rect x="105" y="0" width="14.5" height="5" fill="#5ee39b"/>
+        <rect x="122.5" y="0" width="14.5" height="5" fill="#1a0e0c"/>
+        <rect x="140" y="0" width="14.5" height="5" fill="#1a0e0c"/>
+        <rect x="157.5" y="0" width="14.5" height="5" fill="#1a0e0c"/>
+      </g>
+      <!-- Sparkline Box -->
+      <rect x="1" y="86" width="178" height="56" fill="#050403"/>
+      <line x1="1" y1="86" x2="179" y2="86" stroke="#5ee39b" stroke-opacity="0.25" stroke-width="1"/>
+      <line x1="1" y1="105" x2="179" y2="105" stroke="#5ee39b" stroke-opacity="0.16" stroke-dasharray="3 4"/>
+      <line x1="1" y1="124" x2="179" y2="124" stroke="#5ee39b" stroke-opacity="0.16" stroke-dasharray="3 4"/>
+      <polygon points="8,140 8,130 28,126 48,122 68,120 88,112 108,108 128,104 148,98 170,94 170,140" fill="url(#areaFill)"/>
+      <polyline points="8,130 28,126 48,122 68,120 88,112 108,108 128,104 148,98 170,94" fill="none" stroke="#5ee39b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="170" cy="94" r="3" fill="#f4e8dc" stroke="#5ee39b" stroke-width="1.4"/>
+      <!-- Footer Countdown -->
+      <rect x="1" y="143" width="178" height="34" fill="#12090a"/>
+      <line x1="1" y1="143" x2="179" y2="143" stroke="#7d4614" stroke-width="1"/>
+      <text x="90" y="165" fill="#f4e8dc" font-family="'SF Mono', Menlo, monospace" font-size="13" font-weight="700" text-anchor="middle">RST 2h14m</text>
+    </g>
+
+    <!-- Status Color Legend -->
+    <g transform="translate(920, 386)" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="10.5">
+      <rect x="0" y="0" width="12" height="12" rx="2" fill="#5ee39b"/>
+      <text x="18" y="10" fill="#cbd5e1">Nominal (≥50% left)</text>
+      <rect x="0" y="21" width="12" height="12" rx="2" fill="#f08724"/>
+      <text x="18" y="31" fill="#cbd5e1">Caution (11–49% left)</text>
+      <rect x="0" y="42" width="12" height="12" rx="2" fill="#e31c18"/>
+      <text x="18" y="52" fill="#cbd5e1">Critical (≤10% / alert)</text>
+      <text x="0" y="71" fill="#94a3b8" font-size="9.5">Stale reads dimmed (opacity 0.55)</text>
+    </g>
+  </g>
+
+  <!-- Connecting Arrows -->
+  <path d="M296,222 L332,248" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+  <path d="M296,396 L332,336" fill="none" stroke="#f08724" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrowAmber)"/>
+
+  <path d="M580,256 L616,199" fill="none" stroke="#5ee39b" stroke-width="2" marker-end="url(#arrowMint)"/>
+  <path d="M580,302 L616,302" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+  <path d="M580,348 L616,405" fill="none" stroke="#f08724" stroke-width="2" marker-end="url(#arrowAmber)"/>
+
+  <path d="M856,199 L892,250" fill="none" stroke="#5ee39b" stroke-width="2" marker-end="url(#arrowMint)"/>
+  <path d="M856,302 L892,302" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+  <path d="M856,405 L892,354" fill="none" stroke="#f08724" stroke-width="2" marker-end="url(#arrowAmber)"/>
+
+  <!-- Footer Note -->
+  <text x="40" y="524" fill="#64748b" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11">All preview values shown in the synthetic key card above are illustrative offline placeholders (zero live telemetry or private endpoints).</text>
+  <text x="1160" y="524" fill="#64748b" font-family="'SF Mono', Menlo, Consolas, monospace" font-size="11" text-anchor="end">Upstream: gcnwm/magpie-quota-sd (MIT) · Fork: eva-custom</text>
+</svg>

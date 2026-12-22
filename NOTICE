@@ -1,0 +1,35 @@
+Quota for magpie (eva-custom fork)
+==================================
+
+This repository is a derivative fork of `gcnwm/magpie-quota-sd`, distributed
+under the MIT License (see `LICENSE`).
+
+Upstream Attribution
+--------------------
+- **Project**: magpie-quota-sd ("Quota for magpie")
+- **Author**: Zois Li
+- **Repository**: https://github.com/gcnwm/magpie-quota-sd
+- **License**: MIT License (preserved verbatim in `LICENSE`)
+
+Fork Customizations (`eva-custom`)
+----------------------------------
+Additions maintained on the `eva-custom` branch include:
+- Evangelion 1995-inspired high-contrast HUD card renderer (`src/render.ts`)
+- Usage sparkline curves and burn-rate / pure reset countdown telemetry
+  (`src/quota.ts`) using `/v1/magpie/quotas/history` and `/v1/magpie/usage`
+- Low-frequency, unlocked + live-agent gated Gemini-only collector for the
+  official `agy usage --json` CLI (`src/agy.ts`)
+- Short-press desktop GUI launch and AGY standby slot (`src/actions/usage.ts`)
+- Sanitized remote deployment script (`scripts/deploy_remote.sh`), hygiene
+  guardrail tests (`test/hygiene.test.ts`), and OSS governance docs
+
+Vendored Third-Party Software
+-----------------------------
+- `dev.s2m.magpie-quota-sd.sdPlugin/ui/sdpi-components.js`:
+  - `sdpi-components` v4.0.1 — MIT License, Copyright Corsair Memory Inc. and
+    other contributors (https://sdpi-components.dev)
+  - `Lit` — BSD-3-Clause License, Copyright 2019 Google LLC (https://lit.dev/)
+
+Runtime npm dependencies bundled into `bin/plugin.js` are listed with full
+license texts in `dev.s2m.magpie-quota-sd.sdPlugin/bin/THIRD_PARTY_NOTICES.txt`
+generated automatically by `rollup.config.mjs` during `pnpm build`.

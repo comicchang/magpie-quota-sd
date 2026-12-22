@@ -2,9 +2,10 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, eva-custom]
     tags: ["v*"]
   pull_request:
+    branches: [main, eva-custom]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +26,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm test
       - run: pnpm build
       - run: pnpm sd:validate
       - run: pnpm sd:pack
