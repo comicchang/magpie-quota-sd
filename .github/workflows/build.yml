@@ -2,10 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main, eva-custom]
     tags: ["v*"]
-  pull_request:
-    branches: [main, eva-custom]
   workflow_dispatch:
 
 permissions:
